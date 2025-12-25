@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Five Nights at Bonz's - Sound Edition</title>
+    <style>
+        :root { --red: #ff0000; --green: #00ff00; --purple: #6a0dad; }
+        body { margin: 0; overflow: hidden; font-family: 'Courier New', monospace; background: #000; color: white; }
+        .screen { position: absolute; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }
+        #menu-inicial { background: radial-gradient(circle, #1a0000 0%, #000 100%); }
+        #hud { position: absolute; top: 10px; right: 10px; z-index: 100; display: none; }
+        .bar-container { width: 150px; height: 10px; background: #333; border: 1px solid #fff; }
+        #sono-fill { width: 0%; height: 100%; background: var(--purple); transition: 0.3s; }
+        #pc-interface { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #050505; display: none; z-index: 500; flex-direction: column; border: 12px solid #222; }
+        .game-btn { position: absolute; z-index: 100; padding: 15px; font-weight: bold; cursor: pointer; display: none; background: #000; color: #fff; border: 2px solid #fff; }
+        #fade-preto { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 9000; pointer-events: none; opacity: 0; }
+        #nightmare-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 6000; display: none; flex-direction: column; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+
+    <div id="fade-preto"></div>
+
+    <div id="menu-inicial" class="screen">
+        <h1 style="color:red; font-size:2.5rem;">FNAF AT BONZ'S</h1>
+        <button onclick="iniciarJogoCompleto()" style="padding: 20px; font-size: 1.2rem; background: #000; color: #fff; border: 1px solid #ff0000;">INICIAR TURNO</button>
+    </div>
+
+    <div id="hud">SONOLÊNCIA <div class="bar-container"><div id="sono-fill"></div></div></div>
+
+    <div id="pc-interface">
+        <div style="padding:10px; display:flex; gap:10px; background:#111;">
+            <button onclick="fecharPC()" style="background:red; color:white;">FECHAR MONITOR</button>
+        </div>
+        <div style="flex:1; background:#000; display:flex; align-items:center; justify-content:center; font-size:2rem; color:green;">
+            SISTEMA DE CÂMERAS VIVO
+        </div>
+    </div>
+
+    <button id="btn-porta" class="game-btn" style="bottom:5%; left:5%;" onclick="togglePorta()">PORTA</button>
+    <button id="btn-acessar-pc" class="game-btn" style="bottom:5%; left:50%; transform:translateX(-50%);" onclick="abrirPC()">MONITOR</button>
+
+    <div id="nightmare-container">
+        <h2 style="color:red;">PESADELO: 1983</h2>
+        <canvas id="minigame-canvas" width="400" height="200" style="border:2px solid #fff;"></canvas>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer, sono = 0, emPesadelo = false, pcAberto = false, noEscritorio = false, portaAberta = true;
+        let portaMesh;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        // Sons
+        function playSfx(freq, type, duration) {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function iniciarJogoCompleto() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            document.getElementById('menu-inicial').style.display = 'none';
+            playSfx(100, 'sine', 1); // Som de início
+            init3D();
+        }
+
+        function init3D() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x000000, 1, 15);
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // Criar Escritório Detalhado
+            const office = new THREE.Mesh(new THREE.BoxGeometry(10, 7, 10), new THREE.MeshBasicMaterial({ color: 0x0a0a0a, side: THREE.BackSide }));
+            scene.add(office);
+
+            // Corredor
+            const corridor = new THREE.Mesh(new THREE.BoxGeometry(4, 5, 20), new THREE.MeshBasicMaterial({ color: 0x020202, side: THREE.BackSide }));
+            corridor.position.set(0, -1, -15);
+            scene.add(corridor);
+
+            // Mesa
+            const mesa = new THREE.Mesh(new THREE.BoxGeometry(6, 0.1, 3), new THREE.MeshBasicMaterial({color: 0x1a0f00}));
+            mesa.position.set(0, 0.8, -3.5);
+            scene.add(mesa);
+
+            // Porta de Segurança
+            portaMesh = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5.5, 0.2), new THREE.MeshBasicMaterial({color: 0x333333}));
+            portaMesh.position.set(0, 2.5, -5.1); 
+            scene.add(portaMesh);
+
+            camera.position.set(0, 1.5, 0);
+            noEscritorio = true;
+
+            document.getElementById('hud').style.display = 'block';
+            document.getElementById('btn-porta').style.display = 'block';
+            document.getElementById('btn-acessar-pc').style.display = 'block';
+
+            setupControles();
+            animate();
+        }
+
+        function togglePorta() {
+            portaAberta = !portaAberta;
+            playSfx(portaAberta ? 300 : 150, 'sawtooth', 0.3); // Som mecânico da porta
+            portaMesh.position.y = portaAberta ? 2.5 : -2;
+        }
+
+        function abrirPC() { 
+            pcAberto = true; 
+            playSfx(800, 'square', 0.1); // Bip de ligar monitor
+            document.getElementById('pc-interface').style.display = 'flex'; 
+        }
+
+        function fecharPC() { 
+            pcAberto = false; 
+            playSfx(400, 'square', 0.1); 
+            document.getElementById('pc-interface').style.display = 'none'; 
+        }
+
+        function setupControles() {
+            let yaw = 0, pitch = 0;
+            window.addEventListener('mousemove', e => {
+                if(noEscritorio && !pcAberto) {
+                    yaw -= e.movementX * 0.003;
+                    pitch = Math.max(-0.8, Math.min(1.0, pitch - e.movementY * 0.003));
+                    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(noEscritorio && !pcAberto && !emPesadelo) {
+                sono += 0.05;
+                document.getElementById('sono-fill').style.width = sono + "%";
+                if(sono >= 100) {
+                    emPesadelo = true;
+                    playSfx(50, 'sine', 2); // Som de queda no sono
+                    document.getElementById('nightmare-container').style.display = 'flex';
+                }
+            }
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
